@@ -1,110 +1,86 @@
 (() => {
   'use strict';
-  const { days, bookings, sources } = window.TRIP;
-  const $ = s => document.querySelector(s);
-  const esc = value => String(value).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-  const read = (key, fallback) => { try { return JSON.parse(localStorage.getItem(`dubai26-${key}`)) ?? fallback; } catch { return fallback; } };
-  let storageOK = true;
-  const write = (key, value) => { try { localStorage.setItem(`dubai26-${key}`, JSON.stringify(value)); } catch { storageOK = false; } };
-  const hashDay = Number(new URLSearchParams(location.hash.slice(1)).get('day'));
-  let active = hashDay >= 18 && hashDay <= 26 ? hashDay - 18 : 0;
-  let relaxed = read('relaxed', false) === true;
-  const favs = new Set(read('favs', []).filter(id => days.some(d => d.activities.some(a => a.id === id))));
-  const booked = new Set(read('booked', []).filter(id => bookings.some(b => b.id === id)));
-  const img = (key, alt, cls = '', loading = 'lazy') => `<img class="${cls}" src="assets/${esc(key)}.jpg" alt="${esc(alt)}" loading="${loading}">`;
-  const maps = query => `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(query)}`;
-  const ext = 'target="_blank" rel="noopener noreferrer"';
-  const toast = text => { $('#toast').textContent = text; $('#toast').classList.add('show'); clearTimeout(toast.timer); toast.timer = setTimeout(() => $('#toast').classList.remove('show'), 2600); };
-  const labels = ['Downtown','Old Dubai','Future city','Hotel life','Abu Dhabi','Desert','Fast & fun','The Palm','Farewell'];
-  $('#day-strip').innerHTML = days.map((d, i) => `<button id="tab-${i}" class="day-tab ${i === 4 ? 'rail-tab' : ''}" role="tab" aria-controls="day-panel" aria-selected="${i === active}" tabindex="${i === active ? 0 : -1}" data-day="${i}"><span class="weekday">${d.weekday}</span><span class="date">${d.date}</span><span class="tab-label">${labels[i]}</span></button>`).join('');
-  function syncHearts() {
-    document.querySelectorAll('[data-fav]').forEach(b => { const on = favs.has(b.dataset.fav); b.setAttribute('aria-pressed', on); b.textContent = on ? '♥' : '♡'; b.setAttribute('aria-label', `${on ? 'Remove' : 'Save'} ${b.dataset.title} ${on ? 'from' : 'to'} favourites`); });
-    $('#saved-count').textContent = favs.size;
+  const {days,bookings,sources}=window.TRIP, B=window.TripBudget;
+  const $=s=>document.querySelector(s);
+  const esc=v=>String(v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const read=(key,fallback)=>{try{return JSON.parse(localStorage.getItem(`dubai26-${key}`))??fallback;}catch{return fallback;}};
+  let storageOK=true;
+  const write=(key,value)=>{try{localStorage.setItem(`dubai26-${key}`,JSON.stringify(value));}catch{storageOK=false;}};
+  let settings=B.normalize(read('budget-v2',B.defaults));
+  const hashDay=Number(new URLSearchParams(location.hash.slice(1)).get('day'));
+  let active=hashDay>=18&&hashDay<=26?hashDay-18:0,relaxed=read('relaxed',false)===true;
+  const favs=new Set(read('favs',[]).filter(id=>days.some(d=>d.activities.some(a=>a.id===id))));
+  const booked=new Set(read('booked',[]).filter(id=>bookings.some(b=>b.id===id)));
+  const img=(key,alt,cls='',loading='lazy')=>`<img class="${cls}" src="assets/${esc(key)}.jpg" alt="${esc(alt)}" loading="${loading}">`;
+  const maps=query=>`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(query)}`;
+  const ext='target="_blank" rel="noopener noreferrer"';
+  const money=n=>settings.currency==='INR'?new Intl.NumberFormat('en-IN',{style:'currency',currency:'INR',maximumFractionDigits:0}).format(n*settings.fx):'AED '+new Intl.NumberFormat('en',{maximumFractionDigits:1}).format(n);
+  const range=r=>r[0]===r[1]?money(r[0]):money(r[0])+' – '+new Intl.NumberFormat(settings.currency==='INR'?'en-IN':'en',{maximumFractionDigits:settings.currency==='INR'?0:1}).format(r[1]*(settings.currency==='INR'?settings.fx:1));
+  const toast=text=>{$('#toast').textContent=text;$('#toast').classList.add('show');clearTimeout(toast.timer);toast.timer=setTimeout(()=>$('#toast').classList.remove('show'),2600);};
+  function activityView(original){
+    const a={...original};
+    if(a.id==='orfali'&&settings.orfali===90)Object.assign(a,{title:'A casual dinner around Jumeirah',text:'The lower-cost selection replaces Orfali Bros with a casual dinner around Wasl 51 / Jumeirah. The AED 90 per person is a spending allowance, not a restaurant quote.',place:'Wasl 51 Dubai',url:'https://www.visitdubai.com/en/restaurants',detail:'No Orfali reservation is required for this alternative. Choose a restaurant that fits the allowance and check menus before sitting down.'});
+    if(a.id==='royal'&&settings.christmas===100)Object.assign(a,{title:'Christmas on the Palm, on a smaller bill',text:'The budget selection replaces the Royal buffet with a casual Palm dinner allowance of AED 100 per person. Keep the island views and choose a restaurant within that limit.',place:'Palm West Beach Dubai',url:'https://www.visitdubai.com/en/places-to-visit/palm-west-beach',detail:'No Atlantis The Royal restaurant or resort access is included when this cheaper option is selected. Confirm the casual restaurant’s Christmas menu before going.'});
+    if((a.id==='safari'||a.id==='camp')&&settings.safari===175)Object.assign(a,{title:a.id==='safari'?'The Fort – Lisaili camp evening':'Camp dinner, without the premium safari',text:a.id==='safari'?'The lower-cost selection is Arabian Adventures’ camp evening, advertised from AED 175 with shared Dubai return transfers. It is a different experience from Platinum Heritage’s nature safari.':'Dinner is inside the chosen package allowance. Confirm the meal, pickup and seating on the date-specific booking; dune activities cost extra.',place:'The Fort Lisaili Dubai',url:'https://www.arabian-adventures.com/ae/english/desert-safaris'});
+    if(a.id==='autodrome'&&settings.riders===0){a.time='Optional · currently skipped';a.text='No paid riders are selected, so this track session and its extra transport are excluded from your total. Choose riders in the budget planner to include it. Ferrari World remains on 26 December.';}
+    if(a.id==='rail'&&settings.intercity==='coach'){a.title='Check out, then the cheaper coach';a.text='Take the E101 coach from Ibn Battuta, early enough to reach Abu Dhabi around noon. This replaces the train in the estimate; verify the actual departure and road-time buffer.';}
+    return a;
   }
-  function renderDay() {
-    const d = days[active];
-    document.querySelectorAll('[role="tab"]').forEach((b, i) => { b.setAttribute('aria-selected', i === active); b.tabIndex = i === active ? 0 : -1; });
-    $('#day-panel').setAttribute('aria-labelledby', `tab-${active}`);
-    const shown = d.activities.filter(a => !relaxed || !a.optional);
-    $('#day-panel').innerHTML = `<div class="day-banner">${img(d.image, d.alt, '', 'eager')}<span class="pace">${esc(d.pace)}</span><div class="banner-caption"><p class="eyebrow">DAY ${String(active + 1).padStart(2, '0')} &nbsp; / &nbsp; ${d.weekday} ${d.date} DECEMBER</p><h2>${esc(d.name)}</h2></div></div><p class="day-intro">${esc(d.intro)}</p><div class="tag-list">${d.tags.map(t => `<span class="tag">${esc(t)}</span>`).join('')}</div><div class="timeline">${shown.map(a => `<section class="activity"><div>${img(a.image, a.title, 'activity-image')}</div><div><p class="eyebrow">${esc(a.time)} &nbsp; · &nbsp; ${esc(a.type)}</p><h3>${esc(a.title)}</h3><p>${esc(a.text)}</p><div class="activity-actions"><button data-detail="${a.id}" aria-expanded="false" aria-controls="detail-${a.id}">The little details +</button><a href="${maps(a.place)}" ${ext}>Directions ↗</a></div><div class="activity-detail" id="detail-${a.id}" hidden>${esc(a.detail)}<br><a href="${esc(a.url)}" ${ext}>Official information / booking ↗</a></div></div><button class="heart" data-fav="${a.id}" data-title="${esc(a.title)}" aria-pressed="false" aria-label="Save ${esc(a.title)} to favourites">♡</button></section>`).join('')}</div>${relaxed && shown.length < d.activities.length ? '<p class="relaxed-note">Optional stops are tucked away. Turn off “Take it slower” to see them again.</p>' : ''}<div class="day-note"><strong>A LITTLE HEADS-UP</strong>${esc(d.tip)}</div>`;
-    const route = d.route.split(' → ');
-    const routeUrl = `https://www.google.com/maps/dir/?api=1&origin=${encodeURIComponent(route[0] === 'Hotel' ? 'Downtown Dubai' : route[0])}&destination=${encodeURIComponent(route.at(-1) === 'hotel' ? 'Downtown Dubai' : route.at(-1))}&waypoints=${encodeURIComponent(d.activities.filter(a => !relaxed || !a.optional).map(a => a.place).join('|'))}`;
-    $('#day-summary').innerHTML = `<p class="eyebrow">TODAY’S LITTLE JOURNEY</p><h3>${esc(d.area)}</h3><div>${route.map((r, i) => `<div class="route-stop"><b>${i + 1}</b><span>${esc(r)}</span></div>`).join('')}</div><p class="side-label">GETTING AROUND</p><p class="side-copy">${esc(d.transport)}</p><p class="side-label">THE FOOD MOOD</p><p class="side-copy">${esc(d.food)}</p><a class="route-link" href="${active === 4 ? 'https://www.etihadrail.ae/' : routeUrl}" ${ext}>${active === 4 ? 'Confirm trains & stations' : 'Open suggested road route'} <span>↗</span></a>`;
-    $('#day-position').textContent = `DAY ${active + 1} OF 9`;
-    $('#prev').disabled = active === 0;
-    $('#next').disabled = active === 8;
-    syncHearts();
+  function costText(a){
+    if(a.id==='orfali')return `${money(settings.orfali)} each / ${money(settings.orfali*5)} for five, added once under food.`;
+    if(a.id==='royal')return `${settings.christmas===595?'Published Christmas buffet':'Casual dinner allowance'}: ${money(settings.christmas)} each / ${money(settings.christmas*5)} for five.`;
+    if(a.id==='safari')return `${money(settings.safari)} each / ${money(settings.safari*5)} for five; shared transfer and dinner assumed included.`;
+    if(a.id==='autodrome')return settings.riders?`${settings.riders} paid rider${settings.riders===1?'':'s'} × ${money(settings.trackPrice)} = ${money(settings.riders*settings.trackPrice)}. This is not five tickets.`:'Not included: zero paid riders selected.';
+    return a.costNote;
   }
-  function chooseDay(i, scroll = true) {
-    if (!Number.isInteger(i) || i < 0 || i >= days.length) return;
-    active = i; renderDay();
-    history.replaceState(null, '', `#day=${days[i].date}`);
-    const tab = $(`#tab-${i}`); const strip = $('#day-strip');
-    strip.scrollTo({ left: Math.max(0, tab.offsetLeft - strip.offsetLeft - strip.clientWidth / 2 + tab.clientWidth / 2), behavior: 'smooth' });
-    if (scroll) $('#planner').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  function syncHearts(){document.querySelectorAll('[data-fav]').forEach(b=>{const on=favs.has(b.dataset.fav);b.setAttribute('aria-pressed',on);b.textContent=on?'♥':'♡';b.setAttribute('aria-label',`${on?'Remove':'Save'} ${b.dataset.title} ${on?'from':'to'} favourites`);});$('#saved-count').textContent=favs.size;}
+  $('#day-strip').innerHTML=days.map((d,i)=>`<button id="tab-${i}" class="day-tab ${d.date===26?'rail-tab':''}" role="tab" aria-controls="day-panel" aria-selected="${i===active}" tabindex="${i===active?0:-1}" data-day="${i}"><span class="weekday">${d.weekday}</span><span class="date">${d.date}</span><span class="tab-label">${['Downtown','Old Dubai','Future city','Hotel life','History & views','Desert','Fast & fun','The Palm','Abu Dhabi'][i]}</span></button>`).join('');
+  function transitHTML(d,cost){return `<section class="transport-section"><div class="transport-title"><p class="eyebrow">EVERY LEG, PRICED FOR ALL FIVE</p><h3>How we get there</h3><p>Selected transport: <strong>${range(cost.transport)}</strong> for this day. Road times and taxi amounts are estimates.</p></div>${cost.legs.map((l,i)=>`<article class="transport-leg"><div class="leg-index">${i+1}</div><div><div class="leg-head"><h4>${esc(l.to)}</h4><b>${range([l.low,l.high])}</b></div><p class="leg-mode">${esc(l.mode)} · ${esc(l.time)}</p><p>${esc(l.steps)}</p>${l.note?`<p class="leg-note">${esc(l.note)}</p>`:''}${l.taxi?`<p class="leg-alternative">${settings.transit==='balanced'?'Budget public route':'Easier family-taxi alternative'}: ${range(settings.transit==='balanced'?[l.low===l.taxi[0]?d.legs.find(x=>x.id===l.id).low:l.low,d.legs.find(x=>x.id===l.id).high]:l.taxi)} for five. Standard sedans cannot seat five passengers.</p>`:''}<a href="${esc(l.source)}" ${ext}>Check current route / fare ↗</a></div></article>`).join('')}<p class="transport-footnote">Hotel location is approximate. Use S’hail / Wojhati for live stops, the correct direction, last service and your exact walk. Every adult needs their own nol card. A valid Metro–bus transfer may cost less than the conservative separate-leg allowance.</p></section>`;}
+  function renderDay(){
+    const d=days[active],cost=B.dayCost(d,settings);
+    document.querySelectorAll('[role="tab"]').forEach((b,i)=>{b.setAttribute('aria-selected',i===active);b.tabIndex=i===active?0:-1;});
+    $('#day-panel').setAttribute('aria-labelledby',`tab-${active}`);
+    const shown=d.activities.filter(a=>!relaxed||!a.optional).map(activityView);
+    $('#day-panel').innerHTML=`<div class="day-banner">${img(d.image,d.alt,'','eager')}<span class="pace">${esc(d.pace)}</span><div class="banner-caption"><p class="eyebrow">DAY ${String(active+1).padStart(2,'0')} / ${d.weekday} ${d.date} DECEMBER</p><h2>${esc(d.name)}</h2></div></div><p class="day-intro">${esc(d.intro)}</p><div class="tag-list">${d.tags.map(t=>`<span class="tag">${esc(t)}</span>`).join('')}</div><div class="daily-price"><div><span>ESTIMATE FOR ALL FIVE</span><strong>${range(cost.total)}</strong><small>Before trip contingency · ${settings.includeFood?'includes food':'food excluded'}</small></div><a href="#budget">Adjust the budget ↗</a><dl><div><dt>Transport</dt><dd>${range(cost.transport)}</dd></div><div><dt>Tickets & experiences</dt><dd>${range(cost.experiences)}</dd></div><div class="${settings.includeFood?'':'excluded-cost'}"><dt>Food ${settings.includeFood?'':'· not in total'}</dt><dd>${range(cost.food)}</dd></div></dl></div>${d.date===26?'<div class="flight-deadline"><strong>21:00 AUH flight · airport target 18:00</strong><p>Grand Mosque first → short Ferrari World visit → leave Yas by 17:10. The afternoon car must be booked for five people and all luggage.</p></div>':''}<div class="timeline">${shown.map(a=>`<section class="activity"><div>${img(a.image,a.title,'activity-image')}</div><div><p class="eyebrow">${esc(a.time)} · ${esc(a.type)}</p><h3>${esc(a.title)}</h3><p>${esc(a.text)}</p><div class="activity-cost">${esc(costText(a))}</div><div class="activity-actions"><button data-detail="${a.id}" aria-expanded="false" aria-controls="detail-${a.id}">The little details +</button><a href="${maps(a.place)}" ${ext}>Map ↗</a><a href="#transport-${d.date}">Cheap travel ↓</a></div><div class="activity-detail" id="detail-${a.id}" hidden>${esc(a.detail)}<br><a href="${esc(a.url)}" ${ext}>Official information / booking ↗</a></div></div><button class="heart" data-fav="${a.id}" data-title="${esc(a.title)}" aria-pressed="false" aria-label="Save ${esc(a.title)} to favourites">♡</button></section>`).join('')}</div>${relaxed&&shown.length<d.activities.length?'<p class="relaxed-note">Optional stops are hidden for pace only. Budget choices are controlled separately above; hiding a card does not cancel or remove a selected paid experience.</p>':''}<div class="day-note"><strong>A LITTLE HEADS-UP</strong>${esc(d.tip)}</div><div id="transport-${d.date}" class="transport-anchor">${transitHTML(d,cost)}</div>`;
+    const route=d.route.split(' → ');
+    $('#day-summary').innerHTML=`<p class="eyebrow">TODAY’S LITTLE JOURNEY</p><h3>${esc(d.area)}</h3><div>${route.map((r,i)=>`<div class="route-stop"><b>${i+1}</b><span>${esc(r)}</span></div>`).join('')}</div><p class="side-label">FOR ALL FIVE</p><p class="side-total">${range(cost.total)}</p><p class="side-copy">${settings.includeFood?'Food, tickets and local transport.':'Tickets and local transport; food separate.'} Before contingency. No hotel, flights, visa or shopping.</p><p class="side-label">THE FOOD MOOD</p><p class="side-copy">${esc(d.food)}</p><a class="route-link" href="#transport-${d.date}">Every cheap transport leg <span>↓</span></a><a class="route-link" href="#budget">Family budget <span>↗</span></a>`;
+    $('#day-position').textContent=`DAY ${active+1} OF 9`;$('#prev').disabled=active===0;$('#next').disabled=active===8;syncHearts();
   }
-  document.addEventListener('click', e => {
-    const day = e.target.closest('[data-day]');
-    if (day) { chooseDay(Number(day.dataset.day), true); return; }
-    const detail = e.target.closest('[data-detail]');
-    if (detail) { const panel = $(`#detail-${detail.dataset.detail}`); panel.hidden = !panel.hidden; detail.setAttribute('aria-expanded', !panel.hidden); detail.textContent = panel.hidden ? 'The little details +' : 'A little less −'; return; }
-    const fav = e.target.closest('[data-fav]');
-    if (fav) { const id = fav.dataset.fav; if (favs.has(id)) { favs.delete(id); toast('Removed from our favourites'); } else { favs.add(id); toast('Saved to our favourites ♡'); } write('favs', [...favs]); syncHearts(); return; }
-    const close = e.target.closest('[data-close]'); if (close) close.closest('dialog').close();
-  });
-  $('#day-strip').addEventListener('keydown', e => {
-    const target = e.target.closest('[role="tab"]'); if (!target) return;
-    let next = active;
-    if (e.key === 'ArrowRight') next = (active + 1) % 9;
-    else if (e.key === 'ArrowLeft') next = (active + 8) % 9;
-    else if (e.key === 'Home') next = 0;
-    else if (e.key === 'End') next = 8;
-    else return;
-    e.preventDefault(); chooseDay(next, false); $(`#tab-${next}`).focus();
-  });
-  $('#relaxed').checked = relaxed;
-  $('#relaxed').addEventListener('change', e => { relaxed = e.target.checked; write('relaxed', relaxed); renderDay(); });
-  $('#prev').onclick = () => chooseDay(active - 1);
-  $('#next').onclick = () => chooseDay(active + 1);
-  const foods = [
-    {day:0,image:'market',name:'Time Out Market',label:'18 DEC · THE FIRST-NIGHT FEAST',copy:'One food hall. Five appetites. Order widely, pass everything around.'},
-    {day:1,image:'food',name:'Arabian Tea House',label:'19 DEC · OLD DUBAI BREAKFAST',copy:'A courtyard table, Emirati breakfast plates and a very good cup of karak.'},
-    {day:3,image:'orfali',name:'Orfali Bros',label:'21 DEC · THE FOODIE SPLURGE',copy:'An inventive dinner with a point of view. Get the table for five first.'},
-    {day:7,image:'royal',name:'Gastronomy',label:'25 DEC · CHRISTMAS, UPGRADED',copy:'A celebratory buffet at Atlantis The Royal. Confirm the festive package.'}
-  ];
-  $('#food-grid').innerHTML = foods.map(f => `<article class="food-card">${img(f.image, f.name, 'food-img')}<div class="food-copy"><p class="eyebrow">${f.label}</p><h3>${f.name}</h3><p>${f.copy}</p><button class="text-button" data-day="${f.day}">See the day ↗</button></div></article>`).join('');
-  function renderBookings() {
-    $('#booking-list').innerHTML = bookings.map(b => `<div class="booking-item ${booked.has(b.id) ? 'done' : ''}"><input id="${b.id}" type="checkbox" data-booking="${b.id}" ${booked.has(b.id) ? 'checked' : ''}><label for="${b.id}"><strong>${esc(b.title)}</strong><p>${esc(b.text)}</p></label><a href="${esc(b.url)}" ${ext}>Official site ↗</a></div>`).join('');
-    $('#book-count').textContent = `${booked.size}/${bookings.length}`;
+  function chooseDay(i,scroll=true){if(!Number.isInteger(i)||i<0||i>=days.length)return;active=i;renderDay();history.replaceState(null,'',`#day=${days[i].date}`);const t=$(`#tab-${i}`),strip=$('#day-strip');strip.scrollTo({left:Math.max(0,t.offsetLeft-strip.offsetLeft-strip.clientWidth/2+t.clientWidth/2),behavior:'smooth'});if(scroll)$('#planner').scrollIntoView({behavior:'smooth',block:'start'});}
+  function renderBudget(){
+    const c=B.calculate(days,settings);
+    $('#budget-summary').innerHTML=`<div class="budget-main"><p class="eyebrow">RECOMMENDED ENVELOPE · ALL FIVE · NINE DAYS</p><strong>${range(c.total)}</strong><p>${settings.includeFood?'Transport + tickets / experiences + food':'Transport + tickets / experiences; food excluded'}, including ${settings.buffer}% contingency. Hotels and flights are already booked and excluded.</p></div><div class="budget-person"><span>PER PERSON</span><strong>${range(c.perPerson.map(Math.ceil))}</strong><p>One fifth of the family total.</p></div>`;
+    $('#budget-breakdown').innerHTML=[['Local & intercity travel',c.transport],['Tickets & experiences',c.experiences],['Food & selected dinners',c.food],['Contingency',c.buffer]].map(([label,r],i)=>`<div class="${i===2&&!settings.includeFood?'excluded-cost':''}"><span>${label}${i===2&&!settings.includeFood?' · excluded':''}</span><strong>${range(r)}</strong></div>`).join('');
+    $('#budget-rows').innerHTML=c.rows.map((r,i)=>`<tr><th scope="row"><button data-day="${i}">${r.date} Dec ↗</button><span>${esc(days[i].short)}</span></th><td>${range(r.transport)}</td><td>${range(r.experiences)}</td><td class="${settings.includeFood?'':'excluded-cost'}">${range(r.food)}</td><td><strong>${range(r.total)}</strong></td></tr>`).join('');
+    $('#budget-foot').innerHTML=`<tr><th scope="row">Nine-day subtotal</th><td>${range(c.transport)}</td><td>${range(c.experiences)}</td><td class="${settings.includeFood?'':'excluded-cost'}">${range(c.food)}</td><td>${range(c.base)}</td></tr><tr><th scope="row" colspan="4">${settings.buffer}% contingency on included ground costs</th><td>${range(c.buffer)}</td></tr><tr class="total-row"><th scope="row" colspan="4">Recommended budget for all five</th><td>${range(c.total)}</td></tr>`;
+    $('#budget-selection').textContent=`${settings.transit==='economy'?'Budget public transport':'More family taxis'} · ${settings.riders} Autodrome rider(s) · ${settings.intercity==='rail'?'one-way rail':'one-way coach'} · ${settings.safari===795?'heritage safari':'lower-cost camp'} · ${settings.christmas===595?'Royal Christmas buffet':'casual Palm dinner'}`;
+    $('#price-sources').innerHTML=window.TRIP.budget.sources.map(([t,u])=>`<a href="${esc(u)}" ${ext}>${esc(t)} ↗</a>`).join('');
   }
-  $('#booking-list').addEventListener('change', e => {
-    const id = e.target.dataset.booking; if (!id) return;
-    if (e.target.checked) booked.add(id); else booked.delete(id);
-    write('booked', [...booked]); renderBookings();
-    const check = document.getElementById(id); if (check) check.focus();
-  });
-  const openBoard = () => { renderBookings(); $('#board').showModal(); };
-  $('#open-bookings').onclick = openBoard; $('#open-bookings-2').onclick = openBoard;
-  $('#trip-notes').value = read('notes', '');
-  $('#trip-notes').addEventListener('input', e => { write('notes', e.target.value); $('#notes-status').textContent = storageOK ? 'Saved on this device.' : 'Browser storage is unavailable. Download your notes to keep them.'; });
-  $('#open-saved').onclick = () => {
-    const selected = days.flatMap((d, i) => d.activities.filter(a => favs.has(a.id)).map(a => ({ ...a, day:i })));
-    $('#saved-list').innerHTML = selected.length ? selected.map(a => `<div class="saved-item">${img(a.image, a.title)}<div><p>${days[a.day].date} DECEMBER</p><h3>${esc(a.title)}</h3></div><button class="text-button" data-saved-day="${a.day}">See day ↗</button></div>`).join('') : '<p class="empty-state">Tap a little heart beside an activity to collect your favourites here.</p>';
-    $('#saved').showModal();
-  };
-  $('#saved-list').addEventListener('click', e => { const b = e.target.closest('[data-saved-day]'); if (b) { $('#saved').close(); chooseDay(Number(b.dataset.savedDay)); } });
-  document.querySelectorAll('dialog').forEach(d => d.addEventListener('click', e => { if (e.target === d) { const b = d.getBoundingClientRect(); if (e.clientX < b.left || e.clientX > b.right || e.clientY < b.top || e.clientY > b.bottom) d.close(); } }));
-  $('#sources').innerHTML = sources.map(([title, url]) => `<a href="${esc(url)}" ${ext}>${esc(title)} ↗</a>`).join('');
-  fetch('assets/credits.json').then(r => { if (!r.ok) throw Error(); return r.json(); }).then(photos => { $('#photo-credits').innerHTML = '<h4>Photography · venue / publisher source pages</h4>' + photos.map(p => `<a href="${esc(p.page)}" ${ext}>${esc(p.label)} ↗</a>`).join(''); }).catch(() => { $('#photo-credits').textContent = 'Photography credits are included in the downloadable source archive.'; });
-  const printRoot = document.createElement('div'); printRoot.id = 'print-itinerary';
-  printRoot.innerHTML = days.map((d, i) => `<section class="print-day"><p class="print-title">Dubai, with love · 18–26 December 2026 · Family of five</p><h2>Day ${i+1} · ${d.date} December · ${esc(d.name)}</h2><p class="print-meta">${esc(d.area)} · All suggested times are UAE local time. Nothing is reserved.</p><p>${esc(d.intro)}</p>${d.activities.map(a => `<h3>${esc(a.time)} · ${esc(a.title)}${a.optional ? ' (optional)' : ''}</h3><p>${esc(a.text)} ${esc(a.detail)}</p><a href="${esc(a.url)}">${esc(a.url)}</a>`).join('')}<p><b>Travel:</b> ${esc(d.transport)}</p><p><b>Note:</b> ${esc(d.tip)}</p></section>`).join('');
-  $('.planner').append(printRoot);
-  $('#print').onclick = () => window.print();
-  function download() {
-    const text = ['DUBAI, WITH LOVE', '18–26 December 2026 · Five travellers · UAE local time', 'Suggested itinerary only; bookings marked below are your personal checklist.', '', 'OUR BOOKINGS', ...bookings.map(b => `${booked.has(b.id) ? '[x]' : '[ ]'} ${b.title}\n${b.text}\n${b.url}`), '', 'FAMILY NOTES', $('#trip-notes').value || '(No notes yet)', '', 'THE ITINERARY', ...days.map(d => `${d.date} DECEMBER — ${d.name}\n${d.intro}\n${d.activities.map(a => `${a.time}: ${a.title}${a.optional ? ' (optional)' : ''}\n${a.text}\n${a.detail}\n${a.url}`).join('\n\n')}\nTravel: ${d.transport}\nRemember: ${d.tip}\n`), 'Status checked 18 November 2026. Reconfirm opening, price and availability with each operator.'].join('\n\n');
-    const url = URL.createObjectURL(new Blob([text], {type:'text/plain;charset=utf-8'})); const a = document.createElement('a'); a.href = url; a.download = 'dubai-with-love-december-2026.txt'; a.click(); setTimeout(() => URL.revokeObjectURL(url), 5000); toast('Your trip notes are downloading');
-  }
-  $('#export').onclick = download; $('#export-board').onclick = download;
-  window.addEventListener('hashchange', () => { const v = Number(new URLSearchParams(location.hash.slice(1)).get('day')); if (v >= 18 && v <= 26) { active = v - 18; renderDay(); } });
-  renderDay(); renderBookings();
+  function syncBudgetInputs(){document.querySelectorAll('[data-setting]').forEach(el=>{const v=settings[el.dataset.setting];if(el.type==='checkbox')el.checked=v;else el.value=String(v);});}
+  function applySettings(){settings=B.normalize(settings);write('budget-v2',settings);renderBudget();renderDay();renderBookings();renderPrint();}
+  $('#budget-form').addEventListener('change',e=>{const key=e.target.dataset.setting;if(!key)return;settings[key]=e.target.type==='checkbox'?e.target.checked:e.target.value;applySettings();syncBudgetInputs();});
+  $('#value-preset').onclick=()=>{settings={...settings,transit:'economy',orfali:90,safari:175,christmas:100,riders:0};applySettings();syncBudgetInputs();toast('Lower-cost meals and camp selected; all five Ferrari World tickets stay included.');};
+  $('#treats-preset').onclick=()=>{settings={...settings,transit:'economy',orfali:295,safari:795,christmas:595,riders:0};applySettings();syncBudgetInputs();toast('Original special meals and heritage safari restored.');};
+  document.addEventListener('click',e=>{const day=e.target.closest('[data-day]');if(day){chooseDay(Number(day.dataset.day));return;}const detail=e.target.closest('[data-detail]');if(detail){const p=$(`#detail-${detail.dataset.detail}`);p.hidden=!p.hidden;detail.setAttribute('aria-expanded',!p.hidden);detail.textContent=p.hidden?'The little details +':'A little less −';return;}const fav=e.target.closest('[data-fav]');if(fav){const id=fav.dataset.fav;if(favs.has(id)){favs.delete(id);toast('Removed from our favourites');}else{favs.add(id);toast('Saved to our favourites ♡');}write('favs',[...favs]);syncHearts();return;}const close=e.target.closest('[data-close]');if(close)close.closest('dialog').close();});
+  $('#day-strip').addEventListener('keydown',e=>{if(!e.target.closest('[role="tab"]'))return;let i=active;if(e.key==='ArrowRight')i=(active+1)%9;else if(e.key==='ArrowLeft')i=(active+8)%9;else if(e.key==='Home')i=0;else if(e.key==='End')i=8;else return;e.preventDefault();chooseDay(i,false);$(`#tab-${i}`).focus();});
+  $('#relaxed').checked=relaxed;$('#relaxed').addEventListener('change',e=>{relaxed=e.target.checked;write('relaxed',relaxed);renderDay();});$('#prev').onclick=()=>chooseDay(active-1);$('#next').onclick=()=>chooseDay(active+1);
+  const foods=[{day:0,image:'market',name:'Time Out Market',label:'18 DEC · FIRST-NIGHT FEAST',copy:'Food-hall dinner is inside the daily meal allowance.'},{day:1,image:'food',name:'Arabian Tea House',label:'19 DEC · EMIRATI BREAKFAST',copy:'A courtyard breakfast, with its spend counted under food.'},{day:3,image:'orfali',name:'Orfali Bros',label:'21 DEC · THE FOODIE SPLURGE',copy:'Menus from AED 295; choose your menu or a casual alternative above.'},{day:7,image:'royal',name:'Gastronomy',label:'25 DEC · CHRISTMAS DINNER',copy:'Published festive price: AED 595 each. A cheaper alternative is selectable.'}];
+  $('#food-grid').innerHTML=foods.map(f=>`<article class="food-card">${img(f.image,f.name,'food-img')}<div class="food-copy"><p class="eyebrow">${f.label}</p><h3>${f.name}</h3><p>${f.copy}</p><button class="text-button" data-day="${f.day}">See the day ↗</button></div></article>`).join('');
+  function visibleBookings(){return bookings.filter(b=>!(b.id==='track-book'&&settings.riders===0)&&!(b.id==='royal-book'&&settings.christmas===100)&&!(b.id==='orfali-book'&&settings.orfali===90));}
+  function renderBookings(){const list=visibleBookings();$('#booking-list').innerHTML=list.map(b=>`<div class="booking-item ${booked.has(b.id)?'done':''}"><input id="${b.id}" type="checkbox" data-booking="${b.id}" ${booked.has(b.id)?'checked':''}><label for="${b.id}"><strong>${esc(b.title)}</strong><p>${esc(b.text)}</p></label><a href="${esc(b.url)}" ${ext}>Official site ↗</a></div>`).join('');$('#book-count').textContent=`${list.filter(b=>booked.has(b.id)).length}/${list.length}`;}
+  $('#booking-list').addEventListener('change',e=>{const id=e.target.dataset.booking;if(!id)return;if(e.target.checked)booked.add(id);else booked.delete(id);write('booked',[...booked]);renderBookings();document.getElementById(id)?.focus();});
+  const openBoard=()=>{renderBookings();$('#board').showModal();};$('#open-bookings').onclick=openBoard;$('#open-bookings-2').onclick=openBoard;
+  $('#trip-notes').value=read('notes','');$('#trip-notes').addEventListener('input',e=>{write('notes',e.target.value);$('#notes-status').textContent=storageOK?'Saved on this device.':'Browser storage is unavailable. Download your notes to keep them.';});
+  $('#open-saved').onclick=()=>{const selected=days.flatMap((d,i)=>d.activities.filter(a=>favs.has(a.id)).map(a=>({...activityView(a),day:i})));$('#saved-list').innerHTML=selected.length?selected.map(a=>`<div class="saved-item">${img(a.image,a.title)}<div><p>${days[a.day].date} DECEMBER</p><h3>${esc(a.title)}</h3></div><button class="text-button" data-saved-day="${a.day}">See day ↗</button></div>`).join(''):'<p class="empty-state">Tap a heart beside an activity to collect your favourites here.</p>';$('#saved').showModal();};
+  $('#saved-list').addEventListener('click',e=>{const b=e.target.closest('[data-saved-day]');if(b){$('#saved').close();chooseDay(Number(b.dataset.savedDay));}});
+  document.querySelectorAll('dialog').forEach(d=>d.addEventListener('click',e=>{if(e.target===d){const b=d.getBoundingClientRect();if(e.clientX<b.left||e.clientX>b.right||e.clientY<b.top||e.clientY>b.bottom)d.close();}}));
+  $('#sources').innerHTML=sources.map(([t,u])=>`<a href="${esc(u)}" ${ext}>${esc(t)} ↗</a>`).join('');
+  fetch('assets/credits.json').then(r=>{if(!r.ok)throw Error();return r.json();}).then(photos=>{$('#photo-credits').innerHTML='<h4>Photography · venue / publisher source pages</h4>'+photos.map(p=>`<a href="${esc(p.page)}" ${ext}>${esc(p.label)} ↗</a>`).join('');}).catch(()=>{$('#photo-credits').textContent='Photography credits are included in the source archive.';});
+  const printRoot=document.createElement('div');printRoot.id='print-itinerary';$('.planner').append(printRoot);
+  function renderPrint(){const c=B.calculate(days,settings);printRoot.innerHTML=`<section class="print-day"><h2>Dubai, with love · Family budget</h2><p>18–26 December 2026 · Five adults · ${esc(range(c.total))} including ${settings.buffer}% contingency.</p><p>${settings.includeFood?'Food included.':'Food excluded.'} Hotels, flights, visas and shopping excluded. Checked 13 December 2026; all allowances need confirmation.</p>${c.rows.map(r=>`<p><b>${r.date} Dec:</b> ${esc(range(r.total))} — travel ${esc(range(r.transport))}; experiences ${esc(range(r.experiences))}; food ${esc(range(r.food))}.</p>`).join('')}<p>26 Dec: arrive Abu Dhabi 12:00; mosque first; Ferrari World 14:30–16:50; depart Yas by 17:10; AUH target 18:00 for the 21:00 flight.</p></section>`+days.map((d,i)=>`<section class="print-day"><p class="print-title">Dubai, with love · Family of five · UAE local time</p><h2>${d.date} December · ${esc(d.name)}</h2><p><b>Day estimate:</b> ${esc(range(c.rows[i].total))} before contingency.</p>${d.activities.map(activityView).map(a=>`<h3>${esc(a.time)} · ${esc(a.title)}</h3><p>${esc(a.text)} ${esc(a.detail)}</p><p>${esc(costText(a))}</p><a href="${esc(a.url)}">${esc(a.url)}</a>`).join('')}<h3>Budget transport, for all five</h3>${c.rows[i].legs.map(l=>`<p><b>${esc(l.to)}:</b> ${esc(range([l.low,l.high]))}. ${esc(l.steps)} ${esc(l.note||'')}</p>`).join('')}<p><b>Remember:</b> ${esc(d.tip)}</p></section>`).join('');}
+  $('#print').onclick=()=>window.print();$('#budget-print').onclick=()=>window.print();
+  function download(){const c=B.calculate(days,settings);const text=['DUBAI, WITH LOVE','18–26 December 2026 · Five travellers · UAE local time',`FAMILY GROUND BUDGET: ${range(c.total)} incl. ${settings.buffer}% contingency. ${settings.includeFood?'Food included.':'Food excluded.'} Hotels, flights, visas, shopping and unselected extras excluded.`,`Transport: ${range(c.transport)} | Experiences: ${range(c.experiences)} | Food: ${range(c.food)}`,'26 DECEMBER: Abu Dhabi by 12:00; mosque first; Ferrari World 14:30–16:50; leave Yas by 17:10; airport target 18:00; flight 21:00.','OUR BOOKINGS',...visibleBookings().map(b=>`${booked.has(b.id)?'[x]':'[ ]'} ${b.title}\n${b.text}\n${b.url}`),'FAMILY NOTES',$('#trip-notes').value||'(No notes yet)','THE ITINERARY',...days.map((d,i)=>`${d.date} DECEMBER — ${d.name}\nEstimate ${range(c.rows[i].total)} before contingency.\n${d.activities.map(activityView).map(a=>`${a.time}: ${a.title}\n${a.text}\n${a.detail}\n${costText(a)}\n${a.url}`).join('\n\n')}\nTRANSPORT FOR FIVE\n${c.rows[i].legs.map(l=>`${l.to}: ${range([l.low,l.high])}\n${l.steps}\n${l.note||''}`).join('\n\n')}\nRemember: ${d.tip}`),'Checked 13 December 2026. Published prices and planning allowances, not confirmed quotes.'].join('\n\n');const u=URL.createObjectURL(new Blob([text],{type:'text/plain;charset=utf-8'}));const a=document.createElement('a');a.href=u;a.download='dubai-family-budget-and-itinerary-2026.txt';a.click();setTimeout(()=>URL.revokeObjectURL(u),5000);toast('Trip and budget notes are downloading');}
+  $('#export').onclick=download;$('#export-board').onclick=download;$('#budget-export').onclick=download;
+  window.addEventListener('hashchange',()=>{const n=Number(new URLSearchParams(location.hash.slice(1)).get('day'));if(n>=18&&n<=26){active=n-18;renderDay();}});
+  syncBudgetInputs();renderBudget();renderDay();renderBookings();renderPrint();
 })();
